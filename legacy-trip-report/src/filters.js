@@ -1,5 +1,7 @@
 "use strict";
 
+var LEGACY_ASSET_NAME_ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "accent" });
+
 // Shared by standalone Legacy and the parent app. Asset/driver/group choices
 // stay in page memory; Zones is the one per-user setting backed by AddInData.
 function legacyFilters() {
@@ -250,25 +252,32 @@ function legacyInGroups(entity, mode) {
 }
 function legacyEntities() {
   var f = legacyFilters(), entities = [], seen = {}, historical = {};
+  var assets = f.mode === "assets";
   if (state.legacyFullByDevice) Object.keys(state.legacyFullByDevice).forEach(function (id) {
     state.legacyFullByDevice[id].trips.forEach(function (trip) { historical[reportDriverInfo(trip).key] = reportDriverInfo(trip); });
   });
-  var source = f.mode === "assets" ? f.devices : f.users;
+  var source = assets ? f.devices : f.users;
   source.forEach(function (entity) {
-    var id = f.mode === "assets" ? entity.id : "id:" + entity.id;
+    var id = assets ? entity.id : "id:" + entity.id;
     if (f.mode === "drivers" && !entity.isDriver && !(entity.driverGroups || []).length && !historical[id]) return;
     if (!legacyInGroups(entity, f.mode)) return;
     seen[id] = true;
-    entities.push({ id: id, name: f.mode === "assets" ? entity.name || entity.id : reportUserName(entity) || "Driver name unavailable (" + entity.id + ")" });
+    entities.push({ id: id, name: assets ? entity.name || entity.id : reportUserName(entity) || "Driver name unavailable (" + entity.id + ")" });
   });
   if (f.mode === "drivers" && !f.groups.length) {
     historical.unassigned = { key: "unassigned", name: "Unassigned / unknown driver" };
     Object.keys(historical).forEach(function (key) { if (!seen[key]) entities.push({ id: key, name: historical[key].name }); });
   }
+  if (assets) {
+    // Order by name before appending IDs to duplicate labels.
+    entities.sort(function (a, b) {
+      return LEGACY_ASSET_NAME_ORDER.compare(a.name.trim(), b.name.trim()) || a.id.localeCompare(b.id);
+    });
+  }
   var counts = {};
   entities.forEach(function (entity) { counts[entity.name] = (counts[entity.name] || 0) + 1; });
   entities.forEach(function (entity) { if (counts[entity.name] > 1) entity.name += " (" + entity.id.replace(/^id:/, "") + ")"; });
-  return entities.sort(function (a, b) { return a.name.localeCompare(b.name) || a.id.localeCompare(b.id); });
+  return assets ? entities : entities.sort(function (a, b) { return a.name.localeCompare(b.name) || a.id.localeCompare(b.id); });
 }
 function legacyVisibleEntities() {
   var query = document.getElementById("legacy-entity-search").value.toLocaleLowerCase();

@@ -35,9 +35,12 @@ smart-insights/
 
 ---
 
-## Current version: v2.14.4
+## Current version: v2.14.5
 
 ### Changelog since v2.2.0
+- **v2.14.5** — The Legacy asset picker sorts names A–Z, ignoring case and
+  surrounding whitespace and putting `Van 2` before `Van 10`. Shared with
+  standalone Legacy v1.6.5.
 - **v2.14.4** — The optional Legacy stop-zone column is labelled `Zone`
   (singular) in the preview, CSV and portrait PDF. The switch remains `Zones`;
   cell values, order and Zones-off outputs are unchanged. Standalone Legacy

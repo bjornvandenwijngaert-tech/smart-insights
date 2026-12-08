@@ -882,6 +882,24 @@ for (const variant of variants.filter(v => v.legacy)) {
   function setup(data) { const app = loadApp(variant, data); app.hooks.setupLegacyFilters(); return app; }
   function ids(app) { return Array.from(app.hooks.state.reportData, trip => trip.id).sort(); }
   function change(app, id, value) { const el = app.elements[id]; el.value = value; el.listeners.change.call(el); }
+  test(variant.label + ": the asset picker displays names in natural A–Z order", () => {
+    const data = fixture();
+    data.devices = [
+      { id: "bVan10", name: "van 10" },
+      { id: "bZebra", name: "  Zebra" },
+      { id: "bVan2Copy", name: "Van 2" },
+      { id: "bVan2", name: "Van 2" },
+      { id: "bAlpha", name: "alpha" }
+    ];
+    const app = setup(data), options = app.elements["legacy-entity-options"];
+    function optionIds() { return Array.from(options.innerHTML.matchAll(/data-entity='([^']+)'/g), match => match[1]); }
+    assert.deepEqual(optionIds(), ["bAlpha", "bVan2", "bVan2Copy", "bVan10", "bZebra"]);
+
+    const search = app.elements["legacy-entity-search"];
+    search.value = "van";
+    search.listeners.input.call(search);
+    assert.deepEqual(optionIds(), ["bVan2", "bVan2Copy", "bVan10"]);
+  });
   test(variant.label + ": groups include descendants, union memberships and constrain choices before Run", () => {
     const app = setup(), f = app.hooks.legacyFilters();
     assert.equal(f.mode, "assets"); assert.equal(f.ready, true);

@@ -71,7 +71,12 @@ uses driver home `driverGroups` (not `companyGroups`, `reportGroups` or security
 groups). Unknown drivers have no group membership, so appear only under All
 groups. Driver trips can span multiple assets, independent of asset group.
 
-## Current version: v1.6.4
+## Current version: v1.6.5
+
+The asset picker sorts names A–Z, ignoring case and surrounding whitespace and
+putting `Van 2` before `Van 10`. Asset labels and selections are unchanged.
+
+### v1.6.4
 
 **Why:** The optional stop-zone header said `Zones`, unlike the singular
 headings used by the rest of the report.
@@ -481,6 +486,6 @@ The overnight rule below is deliberately kept out of them: it lives in
 - Intended to be hosted under the same GitHub Pages as Smart Insights, at the
   `legacy-trip-report/` subpath. Fully self-contained, so it can be lifted into
   its own repo with no code changes (only the config.json `url` would change).
-- Cache-bust: asset URLs use `?v=1.6.4` — increment on each release, and keep the
+- Cache-bust: asset URLs use `?v=1.6.5` — increment on each release, and keep the
   `version-badge` in index.html and `version` in config.json in step.
 - Publish only on explicit user request (same workflow as the parent app).
