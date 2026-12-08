@@ -582,7 +582,7 @@ function legacyHtmlTotal(label, trips) {
 function renderLegacyTripHistoryOutput(byDevice, addrMap) {
   var output = document.getElementById("report-output");
   var zones = legacyZonesEnabled(), headers = legacyHeaders(), columnCount = headers.length;
-  var vids = Object.keys(byDevice);
+  var vids = legacyVehicleIds(byDevice);
   if (!vids.length) { output.innerHTML = "<p class='placeholder'>No trips found.</p>"; return; }
 
   output.innerHTML = vids.map(function (vid) {
@@ -681,7 +681,7 @@ function exportReportCsv() {
   var rows = [["Vehicle", "Driver", "Date", "Start Time", "Distance (" + distUnit() + ")", "Driving Duration", "Stop Location", "Arrival Time", "Idle Duration", "Stop Duration"]];
   if (zones) rows[0].splice(7, 0, "Zone");
   var byDevice = state.legacyByDevice;
-  Object.keys(byDevice).forEach(function (vid) {
+  legacyVehicleIds(byDevice).forEach(function (vid) {
     var v = byDevice[vid];
     v.driverGroups.forEach(function (driverGroup) {
     driverGroup.days.forEach(function (block) {
@@ -791,7 +791,7 @@ function exportLegacyTripHistoryPdf() {
 
   var headers = [legacyHeaders()];
 
-  Object.keys(byDevice).forEach(function (vid) {
+  legacyVehicleIds(byDevice).forEach(function (vid) {
     var v = byDevice[vid];
     if (yPos > pageH - 40) { doc.addPage(); yPos = 16; }
     doc.setTextColor(20, 20, 20); doc.setFontSize(12); doc.setFont("helvetica", "bold");

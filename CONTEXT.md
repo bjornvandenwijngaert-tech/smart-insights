@@ -35,9 +35,11 @@ smart-insights/
 
 ---
 
-## Current version: v2.14.5
+## Current version: v2.14.6
 
 ### Changelog since v2.2.0
+- **v2.14.6** — Legacy report results follow the asset picker's A–Z order in
+  the preview, PDF and CSV. Shared with standalone Legacy v1.6.6.
 - **v2.14.5** — The Legacy asset picker sorts names A–Z, ignoring case and
   surrounding whitespace and putting `Van 2` before `Van 10`. Shared with
   standalone Legacy v1.6.5.

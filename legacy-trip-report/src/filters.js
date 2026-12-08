@@ -2,6 +2,16 @@
 
 var LEGACY_ASSET_NAME_ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "accent" });
 
+function compareLegacyAssetNames(a, b) {
+  return LEGACY_ASSET_NAME_ORDER.compare(a.trim(), b.trim());
+}
+
+function legacyVehicleIds(byDevice) {
+  return Object.keys(byDevice).sort(function (a, b) {
+    return compareLegacyAssetNames(byDevice[a].name, byDevice[b].name) || a.localeCompare(b);
+  });
+}
+
 // Shared by standalone Legacy and the parent app. Asset/driver/group choices
 // stay in page memory; Zones is the one per-user setting backed by AddInData.
 function legacyFilters() {
@@ -271,7 +281,7 @@ function legacyEntities() {
   if (assets) {
     // Order by name before appending IDs to duplicate labels.
     entities.sort(function (a, b) {
-      return LEGACY_ASSET_NAME_ORDER.compare(a.name.trim(), b.name.trim()) || a.id.localeCompare(b.id);
+      return compareLegacyAssetNames(a.name, b.name) || a.id.localeCompare(b.id);
     });
   }
   var counts = {};

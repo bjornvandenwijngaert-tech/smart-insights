@@ -200,6 +200,37 @@ function legacyHtmlRows(html) {
 }
 
 for (const variant of variants.filter(v => v.legacy)) {
+  test(variant.label + ": preview, PDF and CSV all use the asset picker's name order", () => {
+    const data = fixture();
+    data.devices[0].name = "van 10";
+    data.devices[1].name = "Van 2";
+    data.devices.push({ id: "bZebra", name: "  Zebra" }, { id: "bAlpha", name: "alpha" });
+    data.trips.push(
+      { ...data.trips[0], id: "t7", device: { id: "bZebra" } },
+      { ...data.trips[0], id: "t8", device: { id: "bAlpha" } }
+    );
+    const app = loadApp(variant, data);
+    runReport(app, variant);
+    function assertOutputOrder() {
+      const html = app.elements["report-output"].innerHTML;
+      app.hooks.exportReportCsv();
+      app.hooks.exportLegacyTripHistoryPdf();
+      assert.deepEqual({
+        page: Array.from(html.matchAll(/class='report-vehicle-group'><h3>([^<]+)<\/h3>/g), match => match[1]),
+        csv: parseCsv(app.downloads.at(-1)).slice(1).map(row => row[0]),
+        pdf: app.pdfs.at(-1).tables.map(table => table.head[0][0].content.split(" | Driver: ")[0])
+      }, {
+        page: ["alpha", "Van 2", "van 10", "  Zebra"],
+        csv: ["alpha", "Van 2", ...Array(5).fill("van 10"), "  Zebra"],
+        pdf: ["alpha", "Van 2", ...Array(4).fill("van 10"), "  Zebra"]
+      });
+    }
+    assertOutputOrder();
+
+    app.hooks.legacyFilters().mode = "drivers";
+    app.hooks.applyLegacyFilters();
+    assertOutputOrder();
+  });
   test(variant.label + ": legacy dates display DD-MM-YYYY without changing canonical dates or links", () => {
     const app = loadApp(variant), original = JSON.stringify(app.data.trips);
     const urls = app.data.trips.map(t => app.hooks.tripHistoryUrl(t.device.id, t)).sort();
