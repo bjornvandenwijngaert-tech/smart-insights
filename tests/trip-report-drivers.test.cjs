@@ -1966,6 +1966,10 @@ test("standalone Heatmap: fits a shared time scale to the displayed activity", a
   app.context.setupLegacyHeatmap();
   get("legacy-heatmap-tab").listeners.click();
   const output = get("heatmap-output");
+  const hourLabels = () => {
+    const axis = output.innerHTML.match(/class="heatmap-axis"[^>]*>(.*?)<\/div>/)[1];
+    return Array.from(axis.matchAll(/>([^<>]+)<\/span>/g), match => match[1]);
+  };
   const run = async (day, asset = "") => {
     get("heatmap-day").value = day;
     get("heatmap-asset").value = asset;
@@ -1981,6 +1985,9 @@ test("standalone Heatmap: fits a shared time scale to the displayed activity", a
   ];
   await run("2026-10-12");
   assert.match(output.innerHTML, /Timeline \(local time, 07:00 to 21:00\)/);
+  assert.deepEqual(hourLabels(), Array.from({ length: 15 }, (_, i) => String(i + 7).padStart(2, "0") + ":00"));
+  assert.equal([...output.innerHTML.matchAll(/var\(--heatmap-half-hour-line\)/g)].length, 14);
+  assert(output.innerHTML.includes(`var(--heatmap-half-hour-line) ${50 / 14}%`));
   assert.match(output.innerHTML, /heatmap-segment heatmap-off[^>]+Stop: 19:12–19:32/);
   const position = output.innerHTML.match(/data-row="0" data-segment="0"[^>]+left:([^%]+)%;width:([^%]+)%/);
   assert.ok(position);
@@ -1996,8 +2003,11 @@ test("standalone Heatmap: fits a shared time scale to the displayed activity", a
     await run(day);
     assert.match(output.innerHTML, /Timeline \(local time, 00:00 to 24:00\)/);
     assert.match(output.innerHTML, /style="left:0%;width:100%"/);
+    assert.equal(hourLabels().length, duration + 1);
+    assert.equal(hourLabels().filter(label => label === "01:00").length, duration === 23 ? 0 : 2);
     const firstHour = 100 / duration;
-    assert(output.innerHTML.includes(`var(--border) ${firstHour}%`));
+    assert(output.innerHTML.includes(`var(--heatmap-hour-line) ${firstHour}%`));
+    assert(output.innerHTML.includes(`var(--heatmap-half-hour-line) ${firstHour / 2}%`));
   }
 
   data.trips = [];

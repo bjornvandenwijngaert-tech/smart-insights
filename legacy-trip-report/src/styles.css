@@ -1391,6 +1391,11 @@ body.edit-mode-active {
   border-radius: var(--radius);
 }
 .heatmap-output:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.heatmap-table {
+  --heatmap-hour-line: #8b93a2;
+  --heatmap-half-hour-line: #cbd2de;
+  --heatmap-axis-padding: 18px;
+}
 .heatmap-table th, .heatmap-table td { padding: 8px 10px; }
 .heatmap-table th:first-child { width: clamp(100px, 13vw, 180px); }
 .heatmap-table thead th:not(:first-child, .heatmap-timeline-cell) { width: 1%; }
@@ -1405,12 +1410,18 @@ body.edit-mode-active {
   overflow-wrap: anywhere;
 }
 .heatmap-table tbody tr:last-child th { border-bottom: none; }
-.heatmap-table .heatmap-timeline-cell { min-width: 310px; padding-inline: 18px; }
+.heatmap-table .heatmap-timeline-cell {
+  min-width: max(310px, calc(var(--heatmap-label-spaces) * 2.5rem + 2 * var(--heatmap-axis-padding)));
+  padding-inline: var(--heatmap-axis-padding);
+}
 #heatmap-asset { max-width: 100%; }
 .heatmap-table .heatmap-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .heatmap-axis, .heatmap-track { position: relative; }
-.heatmap-axis { height: 20px; }
-.heatmap-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.heatmap-axis {
+  height: 24px;
+  background: var(--heatmap-grid) left bottom / 100% 5px no-repeat;
+}
+.heatmap-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .heatmap-track {
   height: 28px;
   background: var(--heatmap-grid);

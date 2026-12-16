@@ -71,7 +71,13 @@ uses driver home `driverGroups` (not `companyGroups`, `reportGroups` or security
 groups). Unknown drivers have no group membership, so appear only under All
 groups. Driver trips can span multiple assets, independent of asset group.
 
-## Current version: v1.7.1
+## Current version: v1.7.2
+
+The Heatmap labels every hour in the visible range and uses lighter marks at
+each half hour. The results table can scroll on narrow screens to keep the
+hour labels legible.
+
+### v1.7.1
 
 The page uses the available width. Heatmap fits one shared timeline to the
 activity shown, from the hour containing the first segment to one hour after

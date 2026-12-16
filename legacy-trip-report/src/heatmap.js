@@ -179,34 +179,40 @@ var setupLegacyHeatmap = (function () {
       }
     }
 
-    // Find real local clock hours, including days with a daylight-saving jump.
-    const hours = [day.start];
+    // Use local clock marks so the grid stays aligned across daylight-saving changes.
+    const ticks = [{ time: day.start, major: true }];
     for (let time = day.start + MINUTE; time < day.end; time += MINUTE) {
-      if (new Date(time).getMinutes() === 0) hours.push(time);
+      const minute = new Date(time).getMinutes();
+      if (minute === 0 || minute === 30) ticks.push({ time, major: minute === 0 });
     }
-    hours.push(day.end);
+    ticks.push({ time: day.end, major: true });
+    const hours = ticks.filter(tick => tick.major).map(tick => tick.time);
     const firstHour = hours.findLastIndex(time => time <= first);
     const lastHour = hours.findIndex(time => time >= last);
     // Include one hour beyond the rounded-up end if it fits in this day.
-    return hours.slice(firstHour, lastHour + 2);
+    const start = hours[firstHour];
+    const end = hours[Math.min(lastHour + 1, hours.length - 1)];
+    return ticks.filter(tick => tick.time >= start && tick.time <= end);
   }
 
   function renderTimeline(rows, day) {
     const ticks = timelineTicks(rows, day);
-    const start = ticks[0];
-    const end = ticks[ticks.length - 1];
+    const start = ticks[0].time;
+    const end = ticks[ticks.length - 1].time;
     const percent = time => (time - start) * 100 / (end - start);
-    const grid = ticks.slice(0, -1).map(time => {
+    const grid = ticks.slice(0, -1).map(({ time, major }) => {
       const left = `${percent(time)}%`;
-      return `transparent ${left}, var(--border) ${left} calc(${left} + 1px), transparent calc(${left} + 1px)`;
+      const right = `calc(${left} + ${major ? 2 : 1}px)`;
+      const color = major ? "var(--heatmap-hour-line)" : "var(--heatmap-half-hour-line)";
+      return `transparent ${left}, ${color} ${left} ${right}, transparent ${right}`;
     });
-    grid.push("transparent calc(100% - 1px), var(--border) calc(100% - 1px)");
-    const step = ticks.length > 17 ? 3 : ticks.length > 9 ? 2 : 1;
-    const labelGap = step * HOUR * 0.75;
-    const labels = ticks.filter((time, i) => time === start || time === end ||
-      (i % step === 0 && time - start >= labelGap && end - time >= labelGap));
+    grid.push("transparent calc(100% - 2px), var(--heatmap-hour-line) calc(100% - 2px)");
+    const hours = ticks.filter(tick => tick.major).map(tick => tick.time);
+    // Reserve space for the closest labels even when a clock change shortens a gap.
+    const shortestGap = hours.slice(1).reduce((gap, time, i) => Math.min(gap, time - hours[i]), end - start);
+    const labelSpaces = (end - start) / shortestGap;
     const tickLabel = time => (time === day.end ? endOfDayClock : clock).format(time);
-    const axis = labels.map(time => `<span style="left:${percent(time)}%">${esc(tickLabel(time))}</span>`).join("");
+    const axis = hours.map(time => `<span style="left:${percent(time)}%">${esc(tickLabel(time))}</span>`).join("");
     const rangeLabel = `Timeline (local time, ${tickLabel(start)} to ${tickLabel(end)})`;
     const body = rows.map((row, index) => {
       const first = row.segments[0].start;
@@ -230,7 +236,8 @@ var setupLegacyHeatmap = (function () {
         values.map(value => `<td class="heatmap-value">${esc(value)}</td>`).join("") +
         `<td><button type="button" class="btn btn-secondary btn-sm" data-row="${index}" data-segment="0" aria-haspopup="dialog" aria-label="Browse activity for ${esc(row.name)}">Details</button></td></tr>`;
     }).join("");
-    return `<table class="dd-table heatmap-table" aria-label="Asset activity for ${esc(fmtLegacyDate(localDayKey(day.start)))}" style="--heatmap-grid:linear-gradient(to right, ${grid.join(", ")})">` +
+    const scale = `--heatmap-label-spaces:${labelSpaces}; --heatmap-grid:linear-gradient(to right, ${grid.join(", ")})`;
+    return `<table class="dd-table heatmap-table" aria-label="Asset activity for ${esc(fmtLegacyDate(localDayKey(day.start)))}" style="${scale}">` +
       `<thead><tr><th scope="col">Asset</th><th scope="col" class="heatmap-timeline-cell" aria-label="${esc(rangeLabel)}"><div class="heatmap-axis" aria-hidden="true">${axis}</div></th>` +
       `<th scope="col">Start</th><th scope="col">End</th><th scope="col">Total span</th><th scope="col">Idle</th><th scope="col">Ignition off</th><th scope="col">Activity</th></tr></thead><tbody>${body}</tbody></table>`;
   }
