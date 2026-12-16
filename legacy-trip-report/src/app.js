@@ -124,6 +124,7 @@ geotab.addin.legacyTripHistory = function () {
           document.getElementById("db-name").textContent = freshState.database;
         }
         resolveHost();
+        if (typeof setupLegacyHeatmap === "function") state.legacyHeatmap = setupLegacyHeatmap();
         setupReports();
         loadUserUnits(function () {
           if (state.initializationEpoch !== initializationEpoch || state.api !== api) return;

@@ -1330,3 +1330,125 @@ body.edit-mode-active {
   font-size: 14px;
   color: var(--accent-dark);
 }
+
+/* Legacy Trip History views */
+.legacy-report-tabs {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 1fr);
+  margin-bottom: 20px;
+}
+.legacy-report-tabs .nav-btn {
+  min-height: 32px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.legacy-report-tabs .nav-btn[aria-selected="true"] {
+  background: var(--accent-dark);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Heatmap */
+.heatmap-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.heatmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  list-style: none;
+  color: var(--text-2);
+}
+.heatmap-legend li { display: flex; align-items: center; gap: 6px; }
+.heatmap-swatch { width: 14px; height: 14px; flex: none; border-radius: 3px; }
+.heatmap-driving { background: #5b7b23; }
+.heatmap-idle {
+  background: #be8700 repeating-linear-gradient(120deg, transparent 0 4px, #ffffff55 4px 5px);
+}
+.heatmap-off {
+  background: #b42331 repeating-linear-gradient(90deg, transparent 0 5px, #ffffff45 5px 6px);
+}
+.heatmap-note { margin: 10px 0; color: var(--text-2); }
+.heatmap-output:not(:empty) {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.heatmap-table { min-width: 880px; }
+.heatmap-table th, .heatmap-table td { padding: 8px 10px; }
+.heatmap-table tbody th {
+  max-width: 180px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.heatmap-table tbody tr:last-child th { border-bottom: none; }
+.heatmap-table .heatmap-timeline-cell { width: 60%; min-width: 410px; padding-inline: 18px; }
+.heatmap-table .heatmap-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.heatmap-axis, .heatmap-track { position: relative; }
+.heatmap-axis { height: 20px; }
+.heatmap-axis span { position: absolute; transform: translateX(-50%); }
+.heatmap-track {
+  height: 28px;
+  background: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px var(--hour-step));
+  border-right: 1px solid var(--border);
+}
+.heatmap-segment {
+  position: absolute;
+  inset-block: 4px;
+  min-width: 1px;
+  border: 0;
+  cursor: pointer;
+}
+.heatmap-segment:hover, .heatmap-segment:focus {
+  z-index: 1;
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.heatmap-details {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(430px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+.heatmap-details::backdrop { background: rgba(17, 24, 39, .24); }
+.heatmap-detail-header, .heatmap-detail-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--surface-2);
+}
+.heatmap-detail-header { border-bottom: 1px solid var(--border); }
+.heatmap-detail-header h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.heatmap-detail-controls { display: flex; gap: 4px; }
+.heatmap-detail-controls .btn { justify-content: center; width: 32px; min-height: 32px; padding: 0; font-size: 19px; }
+.heatmap-detail-body { padding: 12px 16px; }
+.heatmap-detail-context { color: var(--text-2); overflow-wrap: anywhere; }
+.heatmap-detail-body dl { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 6px 16px; margin-top: 10px; }
+.heatmap-detail-body dt { color: var(--text-2); }
+.heatmap-detail-body dd { overflow-wrap: anywhere; }
+.heatmap-detail-footer { border-top: 1px solid var(--border); }
+.heatmap-detail-footer:has(a[hidden]) { display: none; }

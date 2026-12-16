@@ -16,6 +16,7 @@ function legacyPreferenceCurrent(pref) {
     state.legacyViewerUserId === pref.userId && state.legacyViewerLogin === pref.login;
 }
 function legacyPreferenceStatus() {
+  if (state.legacyHeatmap) state.legacyHeatmap.syncIdentity();
   var pref = legacyPreferenceOwner(), toggle = document.getElementById("legacy-zones");
   if (toggle) toggle.disabled = !!(state.legacyIdentityStale || state.legacyFocusChecking ||
     !pref || pref.status === "loading" || pref.status === "saving");

@@ -154,6 +154,13 @@ function loadApp(variant, data = fixture(), denyDrivers = false) {
     vm.runInContext(fs.readFileSync(path.join(root, "legacy-trip-report/src/zone-preference.js"), "utf8"), context, { filename: "legacy-trip-report/src/zone-preference.js" });
     vm.runInContext(fs.readFileSync(path.join(root, "legacy-trip-report/src/filters.js"), "utf8"), context, { filename: "legacy-trip-report/src/filters.js" });
   }
+  if (variant.heatmap) {
+    const asset = element("heatmap-asset"); asset.options = asset.children; asset.appendChild({ value: "" });
+    element("heatmap-details").showModal = function () { this.open = true; };
+    element("heatmap-details").close = function () { this.open = false; };
+    element("heatmap-replay").removeAttribute = function (name) { delete this[name]; };
+    vm.runInContext(fs.readFileSync(path.join(root, "legacy-trip-report/src/heatmap.js"), "utf8"), context, { filename: "legacy-trip-report/src/heatmap.js" });
+  }
   vm.runInContext(source, context, { filename: variant.file });
   const hooks = variant.privateScope ? context.reportTestHooks : context;
   hooks.state.api = { call(method, params, success, failure) {
@@ -1879,11 +1886,77 @@ for (const variant of variants.filter(v => v.legacy)) {
   });
 }
 
+test("standalone Heatmap: independent panes, viewer units, and account changes", async () => {
+  const app = loadApp({ ...variants[0], heatmap: true });
+  const addin = app.context.geotab.addin.legacyTripHistory();
+  const get = app.context.document.getElementById;
+  const session = { userName: "viewer@example.test", database: "demo" };
+  const api = app.hooks.state.api;
+  const baseCall = api.call;
+  let hold = false, pendingTrip, pendingSession;
+  api.getSession = done => { if (hold) pendingSession = done; else done(session); };
+  api.call = (method, params, success, failure) => {
+    if (params.typeName === "User" && params.search && params.search.name) {
+      success([{ id: "bViewer", name: session.userName, isMetric: true }]);
+    } else if (params.typeName === "AddInData") success([]);
+    else if (hold && params.typeName === "Trip") pendingTrip = () => baseCall(method, params, success, failure);
+    else baseCall(method, params, success, failure);
+  };
+  let ignitionCalls = 0;
+  api.multiCall = (requests, done) => {
+    ignitionCalls += requests.length;
+    assert(requests.every(([, params]) => params.search.diagnosticSearch.id === "DiagnosticIgnitionId"));
+    done(requests.map(() => []));
+  };
+  addin.initialize(api, { database: "demo" });
+  assert.equal(get("legacy-daily-panel").hidden, false);
+  get("report-output").innerHTML = "Daily snapshot";
+  get("legacy-heatmap-tab").listeners.click();
+  get("heatmap-day").value = "2026-10-12";
+  get("heatmap-asset").value = "bVan";
+  const run = () => get("heatmap-filters").listeners.submit({ preventDefault() {} });
+  await run();
+  const output = get("heatmap-output");
+  const result = output.innerHTML;
+  assert.match(result, /heatmap-segment heatmap-(idle|off)/);
+  assert.match(get("heatmap-status").textContent, /Includes estimates/);
+  const search = app.calls.find(call => call.params.typeName === "Trip").params.search;
+  assert.equal(search.fromDate, "2026-10-11T23:00:00.000Z");
+  assert.deepEqual(search.deviceSearch, { id: "bVan" });
+  const calls = app.calls.length;
+  get("legacy-daily-tab").listeners.click();
+  assert.equal(get("report-output").innerHTML, "Daily snapshot");
+  get("legacy-heatmap-tab").listeners.click();
+  assert.equal(output.innerHTML, result);
+  assert.equal(get("heatmap-asset").value, "bVan");
+  assert.equal(app.calls.length, calls);
+  output.listeners.click({ target: { closest: () => ({ dataset: { row: "0", segment: "0" } }) } });
+  assert.match(get("heatmap-detail-body").innerHTML, /10\.00 km/);
+  assert.match(get("heatmap-replay").href, /#tripsHistory,/);
+  hold = true;
+  addin.focus(api, { database: "demo" });
+  assert.equal(output.hidden, true);
+  assert.equal(get("heatmap-details").open, false);
+  pendingSession(session);
+  assert.equal(output.hidden, false);
+  assert.equal(output.innerHTML, result);
+  const inFlight = run();
+  const beforeStale = ignitionCalls;
+  addin.focus(api, { database: "other" });
+  pendingTrip();
+  await inFlight;
+  assert.equal(ignitionCalls, beforeStale, "a stale trip response cannot start more requests");
+  assert.equal(output.innerHTML, "");
+  assert.equal(get("heatmap-asset").options.length, 1);
+  assert.match(get("heatmap-access").textContent, /Database or account changed/);
+});
+
 test("release manifests, badges and local asset cache versions agree", () => {
   for (const folder of ["", "legacy-trip-report", "activity-report"]) {
     const directory = path.join(root, folder), manifest = JSON.parse(fs.readFileSync(path.join(directory, "config.json"), "utf8")), html = fs.readFileSync(path.join(directory, "index.html"), "utf8");
     assert(html.includes('class="version-badge">v' + manifest.version + "</span>"), folder);
     for (const asset of ["styles.css", "logo-data.js", "app.js"]) assert(html.includes(asset + "?v=" + manifest.version), folder + "/" + asset);
+    if (folder === "legacy-trip-report") assert(html.includes("heatmap.js?v=" + manifest.version));
     if (folder !== "activity-report") {
       const preference = html.indexOf("zone-preference.js?v=" + manifest.version);
       const filters = html.indexOf("filters.js?v=" + manifest.version);

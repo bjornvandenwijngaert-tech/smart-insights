@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Legacy Trip History</title>
-  <link rel="stylesheet" href="src/styles.css?v=1.6.6" />
-  <link rel="stylesheet" href="src/filters.css?v=1.6.6" />
+  <link rel="stylesheet" href="src/styles.css?v=1.7.0" />
+  <link rel="stylesheet" href="src/filters.css?v=1.7.0" />
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 </head>
@@ -26,7 +26,7 @@
       </div>
       <div class="header-meta">
         <span id="db-name" class="db-badge"></span>
-        <span class="version-badge">v1.6.6</span>
+        <span class="version-badge">v1.7.0</span>
       </div>
     </header>
 
@@ -38,7 +38,12 @@
 
     <!-- Main content -->
     <main id="main" class="main hidden">
-      <section class="tab active">
+      <div class="legacy-report-tabs nav" role="tablist" aria-label="Legacy Trip History views">
+        <button type="button" class="nav-btn" role="tab" id="legacy-daily-tab" aria-controls="legacy-daily-panel" aria-selected="true">Daily Report</button>
+        <button type="button" class="nav-btn" role="tab" id="legacy-heatmap-tab" aria-controls="legacy-heatmap-panel" aria-selected="false" tabindex="-1">Heatmap</button>
+      </div>
+
+      <section id="legacy-daily-panel" role="tabpanel" aria-labelledby="legacy-daily-tab">
         <div class="tab-toolbar">
           <h2 class="tab-title">Legacy Trip History Report</h2>
           <div class="report-filters">
@@ -61,14 +66,52 @@
           <p class="report-placeholder">Select a length and date range, then click Run.</p>
         </div>
       </section>
+
+      <section id="legacy-heatmap-panel" role="tabpanel" aria-labelledby="legacy-heatmap-tab" hidden>
+        <div class="heatmap-heading">
+          <h2 class="tab-title">Heatmap</h2>
+          <ul class="heatmap-legend" aria-label="Activity legend">
+            <li><span class="heatmap-swatch heatmap-driving" aria-hidden="true"></span>Ignition on (driving)</li>
+            <li><span class="heatmap-swatch heatmap-idle" aria-hidden="true"></span>Idle</li>
+            <li><span class="heatmap-swatch heatmap-off" aria-hidden="true"></span>Ignition off</li>
+          </ul>
+        </div>
+        <form id="heatmap-filters" class="report-filters">
+          <label for="heatmap-day">Day</label>
+          <input type="date" id="heatmap-day" class="input-date" required />
+          <label for="heatmap-asset">Asset</label>
+          <select id="heatmap-asset" class="select"><option value="">All Assets</option></select>
+          <button type="submit" id="heatmap-run" class="btn btn-primary">Run</button>
+        </form>
+        <p class="heatmap-note">Times are local. Stops are linked to trips, and overnight parking is excluded.</p>
+        <p id="heatmap-access" class="heatmap-note" role="status" hidden></p>
+        <p id="heatmap-status" class="heatmap-note" role="status">Select a day and asset, then click Run.</p>
+        <div id="heatmap-output" class="heatmap-output"></div>
+
+        <dialog id="heatmap-details" class="heatmap-details" aria-labelledby="heatmap-detail-title">
+          <div class="heatmap-detail-header">
+            <h3 id="heatmap-detail-title"></h3>
+            <div class="heatmap-detail-controls">
+              <button type="button" id="heatmap-previous" class="btn btn-secondary btn-sm" aria-label="Previous activity">&#8249;</button>
+              <button type="button" id="heatmap-next" class="btn btn-secondary btn-sm" aria-label="Next activity">&#8250;</button>
+              <button type="button" id="heatmap-close" class="btn btn-secondary btn-sm" aria-label="Close activity details" autofocus>&times;</button>
+            </div>
+          </div>
+          <div id="heatmap-detail-body" class="heatmap-detail-body" aria-live="polite"></div>
+          <div class="heatmap-detail-footer">
+            <a id="heatmap-replay" class="trip-history-link" target="_blank" rel="noopener" hidden>Replay in Trips History</a>
+          </div>
+        </dialog>
+      </section>
     </main>
 
   </div>
 
-  <script src="src/logo-data.js?v=1.6.6"></script>
-  <script src="src/zones.js?v=1.6.6"></script>
-  <script src="src/zone-preference.js?v=1.6.6"></script>
-  <script src="src/filters.js?v=1.6.6"></script>
-  <script src="src/app.js?v=1.6.6"></script>
+  <script src="src/logo-data.js?v=1.7.0"></script>
+  <script src="src/zones.js?v=1.7.0"></script>
+  <script src="src/zone-preference.js?v=1.7.0"></script>
+  <script src="src/filters.js?v=1.7.0"></script>
+  <script src="src/heatmap.js?v=1.7.0"></script>
+  <script src="src/app.js?v=1.7.0"></script>
 </body>
 </html>

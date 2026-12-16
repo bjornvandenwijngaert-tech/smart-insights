@@ -71,7 +71,14 @@ uses driver home `driverGroups` (not `companyGroups`, `reportGroups` or security
 groups). Unknown drivers have no group membership, so appear only under All
 groups. Driver trips can span multiple assets, independent of asset group.
 
-## Current version: v1.6.6
+## Current version: v1.7.0
+
+The standalone add-in now has Daily Report and Heatmap tabs with independent
+filters and results. Heatmap shows one local day of trip-linked activity per
+asset. It uses ignition transitions where available, marks estimates from Trip
+totals, and resolves stop addresses when details are opened.
+
+### v1.6.6
 
 Report results follow the asset picker's A–Z order in the preview, PDF and
 CSV. The order of drivers and trips within each asset is unchanged.
