@@ -71,7 +71,13 @@ uses driver home `driverGroups` (not `companyGroups`, `reportGroups` or security
 groups). Unknown drivers have no group membership, so appear only under All
 groups. Driver trips can span multiple assets, independent of asset group.
 
-## Current version: v1.7.0
+## Current version: v1.7.1
+
+The page uses the available width. Heatmap fits one shared timeline to the
+activity shown, from the hour containing the first segment to one hour after
+the rounded-up end, within the selected local day.
+
+### v1.7.0
 
 The standalone add-in now has Daily Report and Heatmap tabs with independent
 filters and results. Heatmap shows one local day of trip-linked activity per

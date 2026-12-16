@@ -1951,6 +1951,61 @@ test("standalone Heatmap: independent panes, viewer units, and account changes",
   assert.match(get("heatmap-access").textContent, /Database or account changed/);
 });
 
+test("standalone Heatmap: fits a shared time scale to the displayed activity", async () => {
+  const data = fixture();
+  const app = loadApp({ ...variants[0], heatmap: true }, data);
+  const get = app.context.document.getElementById;
+  const api = app.hooks.state.api;
+  const baseCall = api.call;
+  api.call = (method, params, success, failure) => {
+    if (params.typeName === "Trip" && params.search.deviceSearch) {
+      success(data.trips.filter(trip => trip.device.id === params.search.deviceSearch.id));
+    } else baseCall(method, params, success, failure);
+  };
+  api.multiCall = (requests, done) => done(requests.map(() => []));
+  app.context.setupLegacyHeatmap();
+  get("legacy-heatmap-tab").listeners.click();
+  const output = get("heatmap-output");
+  const run = async (day, asset = "") => {
+    get("heatmap-day").value = day;
+    get("heatmap-asset").value = asset;
+    await get("heatmap-filters").listeners.submit({ preventDefault() {} });
+  };
+  const trip = (id, start, stop, stopDuration = "00:00:00") => ({
+    device: { id }, start, stop, stopDuration, idlingDuration: "00:00:00"
+  });
+
+  data.trips = [
+    trip("bVan", "2026-10-12T07:56:00+01:00", "2026-10-12T08:17:00+01:00"),
+    trip("bOther", "2026-10-12T18:42:00+01:00", "2026-10-12T19:12:00+01:00", "00:20:00")
+  ];
+  await run("2026-10-12");
+  assert.match(output.innerHTML, /Timeline \(local time, 07:00 to 21:00\)/);
+  assert.match(output.innerHTML, /heatmap-segment heatmap-off[^>]+Stop: 19:12–19:32/);
+  const position = output.innerHTML.match(/data-row="0" data-segment="0"[^>]+left:([^%]+)%;width:([^%]+)%/);
+  assert.ok(position);
+  assert(Math.abs(Number(position[1]) - 56 / 840 * 100) < 0.0001);
+  assert(Math.abs(Number(position[2]) - 21 / 840 * 100) < 0.0001);
+
+  await run("2026-10-12", "bVan");
+  assert.match(output.innerHTML, /Timeline \(local time, 07:00 to 10:00\)/);
+  assert.doesNotMatch(output.innerHTML, /Vehicle Two/);
+
+  for (const [day, nextDay, duration] of [["2026-03-29", "2026-03-30", 23], ["2026-10-25", "2026-10-26", 25]]) {
+    data.trips = [trip("bVan", `${day}T00:00:00`, `${nextDay}T00:15:00`)];
+    await run(day);
+    assert.match(output.innerHTML, /Timeline \(local time, 00:00 to 24:00\)/);
+    assert.match(output.innerHTML, /style="left:0%;width:100%"/);
+    const firstHour = 100 / duration;
+    assert(output.innerHTML.includes(`var(--border) ${firstHour}%`));
+  }
+
+  data.trips = [];
+  await run("2026-10-12");
+  assert.equal(output.innerHTML, "");
+  assert.match(get("heatmap-status").textContent, /No trip activity found/);
+});
+
 test("release manifests, badges and local asset cache versions agree", () => {
   for (const folder of ["", "legacy-trip-report", "activity-report"]) {
     const directory = path.join(root, folder), manifest = JSON.parse(fs.readFileSync(path.join(directory, "config.json"), "utf8")), html = fs.readFileSync(path.join(directory, "index.html"), "utf8");

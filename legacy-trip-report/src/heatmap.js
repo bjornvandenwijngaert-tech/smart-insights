@@ -9,6 +9,7 @@ var setupLegacyHeatmap = (function () {
   const activityLabels = { driving: "Travel", idle: "Idle", off: "Stop" };
   const durationLabels = { driving: "Duration", idle: "Idle duration", off: "Ignition off duration" };
   const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const endOfDayClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h24" });
   const detailClock = new Intl.DateTimeFormat(undefined, {
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZoneName: "short"
   });
@@ -168,13 +169,45 @@ var setupLegacyHeatmap = (function () {
     return records;
   }
 
-  function percent(time, day) { return (time - day.start) * 100 / (day.end - day.start); }
+  function timelineTicks(rows, day) {
+    let first = day.end;
+    let last = day.start;
+    for (const row of rows) {
+      for (const segment of row.segments) {
+        first = Math.min(first, segment.start);
+        last = Math.max(last, segment.end);
+      }
+    }
+
+    // Find real local clock hours, including days with a daylight-saving jump.
+    const hours = [day.start];
+    for (let time = day.start + MINUTE; time < day.end; time += MINUTE) {
+      if (new Date(time).getMinutes() === 0) hours.push(time);
+    }
+    hours.push(day.end);
+    const firstHour = hours.findLastIndex(time => time <= first);
+    const lastHour = hours.findIndex(time => time >= last);
+    // Include one hour beyond the rounded-up end if it fits in this day.
+    return hours.slice(firstHour, lastHour + 2);
+  }
 
   function renderTimeline(rows, day) {
-    const ticks = [];
-    for (let time = day.start; time < day.end - HOUR; time += 2 * HOUR) ticks.push(time);
-    ticks.push(day.end);
-    const axis = ticks.map(time => `<span style="left:${percent(time, day)}%">${esc(clock.format(time))}</span>`).join("");
+    const ticks = timelineTicks(rows, day);
+    const start = ticks[0];
+    const end = ticks[ticks.length - 1];
+    const percent = time => (time - start) * 100 / (end - start);
+    const grid = ticks.slice(0, -1).map(time => {
+      const left = `${percent(time)}%`;
+      return `transparent ${left}, var(--border) ${left} calc(${left} + 1px), transparent calc(${left} + 1px)`;
+    });
+    grid.push("transparent calc(100% - 1px), var(--border) calc(100% - 1px)");
+    const step = ticks.length > 17 ? 3 : ticks.length > 9 ? 2 : 1;
+    const labelGap = step * HOUR * 0.75;
+    const labels = ticks.filter((time, i) => time === start || time === end ||
+      (i % step === 0 && time - start >= labelGap && end - time >= labelGap));
+    const tickLabel = time => (time === day.end ? endOfDayClock : clock).format(time);
+    const axis = labels.map(time => `<span style="left:${percent(time)}%">${esc(tickLabel(time))}</span>`).join("");
+    const rangeLabel = `Timeline (local time, ${tickLabel(start)} to ${tickLabel(end)})`;
     const body = rows.map((row, index) => {
       const first = row.segments[0].start;
       const last = row.segments.reduce((end, segment) => Math.max(end, segment.end), first);
@@ -186,7 +219,7 @@ var setupLegacyHeatmap = (function () {
           estimated[segment.type] ||= segment.estimated;
         }
         const label = `${activityLabels[segment.type]}: ${clock.format(segment.start)}–${clock.format(segment.end)}${segment.estimated ? " (estimated)" : ""}`;
-        return `<button type="button" tabindex="-1" class="heatmap-segment heatmap-${segment.type}" data-row="${index}" data-segment="${position}" aria-haspopup="dialog" aria-label="${esc(label)}" title="${esc(label)}" style="left:${percent(segment.start, day)}%;width:${percent(segment.end, day) - percent(segment.start, day)}%"></button>`;
+        return `<button type="button" tabindex="-1" class="heatmap-segment heatmap-${segment.type}" data-row="${index}" data-segment="${position}" aria-haspopup="dialog" aria-label="${esc(label)}" title="${esc(label)}" style="left:${percent(segment.start)}%;width:${percent(segment.end) - percent(segment.start)}%"></button>`;
       }).join("");
       const values = [clock.format(first), clock.format(last), fmtDurWhole((last - first) / MINUTE)];
       for (const type of ["idle", "off"]) {
@@ -197,8 +230,8 @@ var setupLegacyHeatmap = (function () {
         values.map(value => `<td class="heatmap-value">${esc(value)}</td>`).join("") +
         `<td><button type="button" class="btn btn-secondary btn-sm" data-row="${index}" data-segment="0" aria-haspopup="dialog" aria-label="Browse activity for ${esc(row.name)}">Details</button></td></tr>`;
     }).join("");
-    return `<table class="dd-table heatmap-table" aria-label="Asset activity for ${esc(fmtLegacyDate(localDayKey(day.start)))}" style="--hour-step:${100 * HOUR / (day.end - day.start)}%">` +
-      `<thead><tr><th scope="col">Asset</th><th scope="col" class="heatmap-timeline-cell" aria-label="Timeline (local time)"><div class="heatmap-axis" aria-hidden="true">${axis}</div></th>` +
+    return `<table class="dd-table heatmap-table" aria-label="Asset activity for ${esc(fmtLegacyDate(localDayKey(day.start)))}" style="--heatmap-grid:linear-gradient(to right, ${grid.join(", ")})">` +
+      `<thead><tr><th scope="col">Asset</th><th scope="col" class="heatmap-timeline-cell" aria-label="${esc(rangeLabel)}"><div class="heatmap-axis" aria-hidden="true">${axis}</div></th>` +
       `<th scope="col">Start</th><th scope="col">End</th><th scope="col">Total span</th><th scope="col">Idle</th><th scope="col">Ignition off</th><th scope="col">Activity</th></tr></thead><tbody>${body}</tbody></table>`;
   }
 

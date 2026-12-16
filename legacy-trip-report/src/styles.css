@@ -29,6 +29,7 @@
   --shadow:        0 2px 8px rgba(0,0,0,.08);
   --shadow-md:     0 4px 16px rgba(0,0,0,.1);
   --header-h:      56px;
+  --page-gutter:   clamp(12px, 2vw, 24px);
   --font:          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
 
@@ -49,7 +50,7 @@ body {
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 0 24px;
+  padding: 0 var(--page-gutter);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -110,7 +111,7 @@ body {
   box-shadow: var(--shadow-sm);
 }
 
-.header-meta { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.header-meta { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
 
 .db-badge {
   font-size: 11px;
@@ -120,12 +121,16 @@ body {
   border-radius: 20px;
   border: 1px solid var(--border);
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .version-badge {
   font-size: 10px;
   color: var(--text-muted);
   font-weight: 400;
+  flex-shrink: 0;
 }
 
 /* ─── Loading ──────────────────────────────────────────────────────────────── */
@@ -151,7 +156,7 @@ body {
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ─── Layout ───────────────────────────────────────────────────────────────── */
-.main { padding: 24px; max-width: 1400px; margin: 0 auto; }
+.main { padding: var(--page-gutter); }
 .hidden { display: none !important; }
 .tab { display: none; }
 .tab.active { display: block; }
@@ -1378,14 +1383,17 @@ body.edit-mode-active {
   background: #b42331 repeating-linear-gradient(90deg, transparent 0 5px, #ffffff45 5px 6px);
 }
 .heatmap-note { margin: 10px 0; color: var(--text-2); }
+.heatmap-output:empty { display: none; }
 .heatmap-output:not(:empty) {
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-.heatmap-table { min-width: 880px; }
+.heatmap-output:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .heatmap-table th, .heatmap-table td { padding: 8px 10px; }
+.heatmap-table th:first-child { width: clamp(100px, 13vw, 180px); }
+.heatmap-table thead th:not(:first-child, .heatmap-timeline-cell) { width: 1%; }
 .heatmap-table tbody th {
   max-width: 180px;
   border-bottom: 1px solid var(--border);
@@ -1397,15 +1405,15 @@ body.edit-mode-active {
   overflow-wrap: anywhere;
 }
 .heatmap-table tbody tr:last-child th { border-bottom: none; }
-.heatmap-table .heatmap-timeline-cell { width: 60%; min-width: 410px; padding-inline: 18px; }
+.heatmap-table .heatmap-timeline-cell { min-width: 310px; padding-inline: 18px; }
+#heatmap-asset { max-width: 100%; }
 .heatmap-table .heatmap-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .heatmap-axis, .heatmap-track { position: relative; }
 .heatmap-axis { height: 20px; }
-.heatmap-axis span { position: absolute; transform: translateX(-50%); }
+.heatmap-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .heatmap-track {
   height: 28px;
-  background: repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px var(--hour-step));
-  border-right: 1px solid var(--border);
+  background: var(--heatmap-grid);
 }
 .heatmap-segment {
   position: absolute;
