@@ -5,7 +5,8 @@ var setupLegacyHeatmap = (function () {
   const HOUR = 60 * MINUTE;
   const TRIP_LIMIT = 25000;
   const IGNITION_LIMIT = 50000;
-  const IGNITION_BATCH = 50;
+  const LOOKUP_BATCH = 50;
+  const FILTER_PREFIX = "heatmap";
   const activityLabels = { driving: "Travel", idle: "Idle", off: "Stop" };
   const durationLabels = { driving: "Duration", idle: "Idle duration", off: "Ignition off duration" };
   const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -148,17 +149,52 @@ var setupLegacyHeatmap = (function () {
     return new Promise((resolve, reject) => apiCall(method, params, resolve, reject));
   }
 
+  function multiCall(calls) {
+    return new Promise((resolve, reject) => state.api.multiCall(calls, resolve, reject));
+  }
+
+  async function loadTrips(day, selected, current) {
+    const ids = selected ? [...selected] : [];
+    function tripParams(id) {
+      const search = { ...day.search, includeOverlappedTrips: true };
+      if (id) search.deviceSearch = { id };
+      return { typeName: "Trip", resultsLimit: TRIP_LIMIT, search };
+    }
+    // TripSearch only accepts one device ID. For large selections, try one
+    // fleet query first, then fall back to targeted searches if it hits the cap.
+    if (!selected || ids.length === 1 || ids.length > LOOKUP_BATCH) {
+      const trips = await request("Get", tripParams(ids.length === 1 ? ids[0] : null));
+      if (!Array.isArray(trips)) throw new Error("Invalid trip results.");
+      if (trips.length < TRIP_LIMIT) return trips;
+      if (!selected || ids.length === 1) return null;
+    }
+    const trips = [];
+    for (let offset = 0; offset < ids.length; offset += LOOKUP_BATCH) {
+      if (!current()) return;
+      const calls = ids.slice(offset, offset + LOOKUP_BATCH).map(id => ["Get", tripParams(id)]);
+      const results = await multiCall(calls);
+      if (!Array.isArray(results) || results.length !== calls.length || results.some(result => !Array.isArray(result))) {
+        throw new Error("Incomplete trip results.");
+      }
+      for (const result of results) {
+        if (trips.length + result.length >= TRIP_LIMIT) return null;
+        trips.push(...result);
+      }
+    }
+    return trips;
+  }
+
   async function loadIgnition(rows, day, current) {
     const assets = rows.filter(row => row.stops.some(stop => !stop.openEnded));
     const records = new Map();
-    for (let offset = 0; offset < assets.length && current(); offset += IGNITION_BATCH) {
-      const batch = assets.slice(offset, offset + IGNITION_BATCH);
+    for (let offset = 0; offset < assets.length && current(); offset += LOOKUP_BATCH) {
+      const batch = assets.slice(offset, offset + LOOKUP_BATCH);
       const calls = batch.map(row => ["Get", {
         typeName: "StatusData", resultsLimit: IGNITION_LIMIT,
         search: { ...day.search, deviceSearch: { id: row.id }, diagnosticSearch: { id: "DiagnosticIgnitionId" } }
       }]);
       try {
-        const results = await new Promise((resolve, reject) => state.api.multiCall(calls, resolve, reject));
+        const results = await multiCall(calls);
         results.forEach((result, i) => {
           if (Array.isArray(result) && result.length < IGNITION_LIMIT) records.set(batch[i].id, result);
         });
@@ -252,7 +288,7 @@ var setupLegacyHeatmap = (function () {
     const panels = [get("legacy-daily-panel"), get("legacy-heatmap-panel")];
     const form = get("heatmap-filters");
     const date = get("heatmap-day");
-    const asset = get("heatmap-asset");
+    const pickers = get("heatmap-pickers");
     const run = get("heatmap-run");
     const status = get("heatmap-status");
     const output = get("heatmap-output");
@@ -266,8 +302,6 @@ var setupLegacyHeatmap = (function () {
     let addressRequests;
     let generation = 0;
     let identityCleared = false;
-    let names;
-    let assetLoad;
     let day;
     let rows = [];
     let detailRow;
@@ -276,6 +310,14 @@ var setupLegacyHeatmap = (function () {
 
     function isBlocked() { return state.legacyIdentityStale || state.legacyFocusChecking; }
 
+    pickers.innerHTML = legacyGroupPickerMarkup(FILTER_PREFIX, "Groups include subgroups.") + legacyEntityPickerMarkup(FILTER_PREFIX);
+    bindLegacyPickers(FILTER_PREFIX, () => {
+      if (day) status.textContent = "Asset filters changed. Click Run to update the Heatmap.";
+    });
+    pickers.addEventListener("keydown", event => {
+      if (event.key === "Enter" && event.target.type === "search") event.preventDefault();
+    });
+
     function clearHeatmap() {
       generation++;
       if (dialog.open) dialog.close();
@@ -283,17 +325,21 @@ var setupLegacyHeatmap = (function () {
       detailRow = null;
       detailBody.innerHTML = "";
       replay.removeAttribute("href");
-      names = undefined;
-      assetLoad = null;
       addressRequests = new Map();
       day = null;
       rows = [];
-      asset.options.length = 1;
-      asset.value = "";
+      for (const type of ["group", "entity"]) {
+        get(`heatmap-${type}-picker`).open = false;
+        get(`heatmap-${type}-search`).value = "";
+        get(`heatmap-${type}-options`).innerHTML = "";
+      }
+      get("heatmap-group-summary").textContent = "All groups";
+      get("heatmap-entity-summary").textContent = "All assets";
+      get("heatmap-selection-count").textContent = "";
       date.value = fmtDateInput(new Date());
       output.innerHTML = "";
-      status.textContent = "Select a day and asset, then click Run.";
-      run.disabled = date.disabled = asset.disabled = false;
+      status.textContent = "Select a day and assets, then click Run.";
+      run.disabled = date.disabled = pickers.disabled = false;
     }
 
     function syncIdentity() {
@@ -310,31 +356,10 @@ var setupLegacyHeatmap = (function () {
         "Database or account changed. Refresh the add-in to view activity." : "Checking account…";
     }
 
-    function loadAssets() {
-      if (names) return Promise.resolve(true);
-      if (!assetLoad) {
-        const requestGeneration = generation;
-        const epoch = state.initializationEpoch;
-        const current = () => requestGeneration === generation && epoch === state.initializationEpoch;
-        const catalog = state.legacyFilters;
-        const cached = catalog && catalog.ready ? catalog.devices.map(device => [device.id, device.name]) : Object.entries(state.deviceMap);
-        const assets = cached.length ? Promise.resolve(cached) : request("Get", { typeName: "Device", search: {} })
-          .then(devices => devices.map(device => [device.id, device.name]));
-        assetLoad = assets.then(entries => {
-          if (!current()) return false;
-          const devices = entries.filter(([id, name]) => id && name);
-          devices.sort((a, b) => compareLegacyAssetNames(a[1], b[1]) || a[0].localeCompare(b[0]));
-          for (const [id, name] of devices) {
-            const option = document.createElement("option");
-            option.value = id;
-            option.textContent = name;
-            asset.appendChild(option);
-          }
-          names = Object.fromEntries(devices);
-          return true;
-        }).catch(() => false).finally(() => { if (current()) assetLoad = null; });
-      }
-      return assetLoad;
+    function syncFilters() {
+      if (state.legacyIdentityStale) return;
+      renderLegacyCatalogState(FILTER_PREFIX);
+      run.disabled = date.disabled || legacyFilters().loading;
     }
 
     function selectTab(index) {
@@ -343,15 +368,6 @@ var setupLegacyHeatmap = (function () {
         item.tabIndex = i === index ? 0 : -1;
         panels[i].hidden = i !== index;
       });
-      if (index === 1 && !isBlocked() && !names && !run.disabled) {
-        const requestGeneration = generation;
-        const epoch = state.initializationEpoch;
-        loadAssets().then(loaded => {
-          if (requestGeneration === generation && epoch === state.initializationEpoch && !loaded && !run.disabled && !day) {
-            status.textContent = "Couldn’t load the asset list. You can still run for all assets.";
-          }
-        });
-      }
     }
 
     tabs.forEach((tab, index) => {
@@ -373,27 +389,50 @@ var setupLegacyHeatmap = (function () {
       const requestGeneration = generation;
       const epoch = state.initializationEpoch;
       const current = () => requestGeneration === generation && epoch === state.initializationEpoch;
-      const selected = asset.value;
-      const search = { ...selectedDay.search, includeOverlappedTrips: true };
-      if (selected) search.deviceSearch = { id: selected };
-      run.disabled = true;
-      date.disabled = true;
-      asset.disabled = true;
+      const canRequest = () => current() && !isBlocked();
+      const catalog = legacyFilters();
+      const choice = legacyPickerSelection(FILTER_PREFIX);
+      const filtered = choice.groups.length > 0 || Object.keys(choice.assets.ids).length > 0;
+      if (filtered && !catalog.ready) {
+        status.textContent = "Couldn’t verify the selected assets. Retry filters before running.";
+        return;
+      }
+      const selected = filtered ? new Set(legacyEntities(FILTER_PREFIX)
+        .filter(entity => legacySelected(entity.id, FILTER_PREFIX)).map(entity => entity.id)) : null;
       output.innerHTML = "";
       rows = [];
+      day = null;
+      if (selected && !selected.size) {
+        status.textContent = "No assets selected. Choose at least one asset or change the groups.";
+        return;
+      }
+      run.disabled = true;
+      date.disabled = true;
+      pickers.disabled = true;
       status.textContent = "Loading activity…";
       try {
-        const [trips, assetsLoaded] = await Promise.all([
-          request("Get", { typeName: "Trip", resultsLimit: TRIP_LIMIT, search }), loadAssets()
+        const [trips, devices] = await Promise.all([
+          loadTrips(selectedDay, selected, canRequest),
+          catalog.ready ? catalog.devices : request("Get", { typeName: "Device", search: {} }).catch(() => catalog.devices)
         ]);
         if (!current()) return;
-        if (trips.length >= TRIP_LIMIT) {
-          status.textContent = "Too many trips to show for this day. Select one asset and try again.";
+        if (!canRequest() || trips === undefined) {
+          status.textContent = "Click Run to reload activity after checking your account.";
           return;
         }
-        const prepared = prepareRows(trips, names || {}, selectedDay);
-        const ignition = await loadIgnition(prepared, selectedDay, () => current() && !isBlocked());
+        if (trips === null) {
+          status.textContent = "Too many trips to show for this day. Select fewer assets and try again.";
+          return;
+        }
+        const names = Object.fromEntries(devices.map(device => [device.id, device.name]));
+        const visibleTrips = selected ? trips.filter(trip => trip.device && selected.has(trip.device.id)) : trips;
+        const prepared = prepareRows(visibleTrips, names, selectedDay);
+        const ignition = await loadIgnition(prepared, selectedDay, canRequest);
         if (!current()) return;
+        if (!canRequest()) {
+          status.textContent = "Click Run to reload activity after checking your account.";
+          return;
+        }
         for (const row of prepared) addStops(row, ignition.get(row.id) || [], selectedDay);
         const estimated = prepared.some(row => row.segments.some(segment => segment.estimated));
         const incomplete = prepared.some(row => row.unclassified);
@@ -402,12 +441,15 @@ var setupLegacyHeatmap = (function () {
         const dayLabel = fmtLegacyDate(localDayKey(day.start));
         const message = rows.length ? `${dayLabel} · ${rows.length} ${rows.length === 1 ? "asset" : "assets"} with activity.` : `No trip activity found for ${dayLabel}.`;
         status.textContent = message + (estimated ? " * Includes estimates from trip totals." : "") +
-          (incomplete ? " Some stops could not be classified." : "") + (!assetsLoaded ? " The asset list couldn’t be loaded." : "");
+          (incomplete ? " Some stops could not be classified." : "") + (!catalog.ready ? " Asset filters are unavailable." : "");
         if (rows.length) output.innerHTML = renderTimeline(rows, day);
       } catch {
         if (current()) status.textContent = "Couldn’t load activity. Click Run to try again.";
       } finally {
-        if (current()) run.disabled = date.disabled = asset.disabled = false;
+        if (current()) {
+          date.disabled = pickers.disabled = false;
+          run.disabled = legacyFilters().loading;
+        }
       }
     });
 
@@ -476,6 +518,6 @@ var setupLegacyHeatmap = (function () {
       syncIdentity();
     }
     reset();
-    return tabs[0].heatmapController = { reset, syncIdentity };
+    return tabs[0].heatmapController = { reset, syncIdentity, syncFilters };
   };
 })();

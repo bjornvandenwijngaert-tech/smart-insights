@@ -90,6 +90,30 @@ function legacyIsActive() {
   var type = document.getElementById("report-type");
   return !type || type.value === "legacy-trip-history";
 }
+function legacyPickerSelection(prefix) {
+  var catalog = legacyFilters();
+  if (prefix !== "heatmap") return catalog;
+  if (!catalog.heatmapSelection) catalog.heatmapSelection = {
+    mode: "assets", groups: [], assets: { all: true, ids: {} }, showSystemGroups: false
+  };
+  return catalog.heatmapSelection;
+}
+function legacyPickerElement(prefix, name) {
+  return document.getElementById((prefix || "legacy") + "-" + name);
+}
+function legacyGroupPickerMarkup(prefix, hint) {
+  return `<details id='${prefix}-group-picker' class='legacy-picker'><summary id='${prefix}-group-summary'>All groups</summary>` +
+    `<div class='legacy-picker-panel'><label>Find groups<input id='${prefix}-group-search' type='search' class='select'></label>` +
+    `<label class='legacy-check'><input id='${prefix}-all-groups' type='checkbox' checked> All groups</label>` +
+    `<div id='${prefix}-group-options' class='legacy-options'></div><p class='legacy-picker-hint'>${hint}</p>` +
+    `<button id='${prefix}-filter-retry' type='button' class='btn btn-secondary hidden'>Retry filters</button></div></details>`;
+}
+function legacyEntityPickerMarkup(prefix) {
+  return `<details id='${prefix}-entity-picker' class='legacy-picker'><summary id='${prefix}-entity-summary'>All assets</summary>` +
+    `<div class='legacy-picker-panel'><label><span id='${prefix}-search-label'>Find assets</span><input id='${prefix}-entity-search' type='search' class='select'></label>` +
+    `<label class='legacy-check'><input id='${prefix}-select-all' type='checkbox' disabled> Select all filtered</label>` +
+    `<div id='${prefix}-entity-options' class='legacy-options'></div><p id='${prefix}-selection-count' role='status'></p></div></details>`;
+}
 function setupLegacyFilters() {
   if (state.legacyIdentityStale) { legacyPreferenceResume(); return; }
   var wrap = document.getElementById("legacy-filters");
@@ -102,17 +126,9 @@ function setupLegacyFilters() {
     return;
   }
   wrap._legacyBound = true;
-  wrap.innerHTML = "<details id='legacy-group-picker' class='legacy-picker'><summary id='legacy-group-summary'>All groups</summary>" +
-    "<div class='legacy-picker-panel'><label>Find groups<input id='legacy-group-search' type='search' class='select'></label>" +
-    "<label class='legacy-check'><input id='legacy-all-groups' type='checkbox' checked> All groups</label>" +
-    "<div id='legacy-group-options' class='legacy-options'></div>" +
-    "<p class='legacy-picker-hint'>Groups include subgroups; driver groups are home groups.</p>" +
-    "<button id='legacy-filter-retry' type='button' class='btn btn-secondary hidden'>Retry filters</button></div></details>" +
+  wrap.innerHTML = legacyGroupPickerMarkup("legacy", "Groups include subgroups; driver groups are home groups.") +
     "<label class='legacy-mode-label'>Report by<select id='legacy-mode' class='select'><option value='assets'>Assets</option><option value='drivers'>Drivers</option></select></label>" +
-    "<details id='legacy-entity-picker' class='legacy-picker'><summary id='legacy-entity-summary'>All assets</summary>" +
-    "<div class='legacy-picker-panel'><label><span id='legacy-search-label'>Find assets</span><input id='legacy-entity-search' type='search' class='select'></label>" +
-    "<label class='legacy-check'><input id='legacy-select-all' type='checkbox'> Select all filtered</label>" +
-    "<div id='legacy-entity-options' class='legacy-options'></div><p id='legacy-selection-count' role='status'></p></div></details>" +
+    legacyEntityPickerMarkup("legacy") +
     "<label class='legacy-zone-toggle'><input id='legacy-zones' type='checkbox' role='switch'><span class='legacy-switch-track' aria-hidden='true'></span><span>Zones</span></label>" +
     "<span id='legacy-zone-status' class='legacy-zone-status' role='status'></span><button id='legacy-zone-retry' type='button' class='btn btn-secondary hidden'>Retry zones</button>" +
     "<span id='legacy-zone-preference-status' class='legacy-zone-status' role='status'></span>" +
@@ -125,47 +141,60 @@ function setupLegacyFilters() {
     document.getElementById("legacy-entity-search").value = "";
     renderLegacyChoices(); applyLegacyFilters();
   });
-  document.getElementById("legacy-all-groups").addEventListener("change", function () {
-    legacyFilters().groups = []; renderLegacyGroups(); renderLegacyChoices(); applyLegacyFilters();
+  bindLegacyPickers("legacy", applyLegacyFilters);
+  if (!state.legacyFocusChecking) loadLegacyCatalog(function () {});
+}
+function bindLegacyPickers(prefix, onChange) {
+  function el(name) { return legacyPickerElement(prefix, name); }
+  el("all-groups").addEventListener("change", function () {
+    legacyPickerSelection(prefix).groups = []; renderLegacyGroups(prefix); renderLegacyChoices(prefix); onChange();
   });
-  document.getElementById("legacy-group-options").addEventListener("change", function (event) {
-    var id = event.target.getAttribute("data-group"), f = legacyFilters();
+  el("group-options").addEventListener("change", function (event) {
+    var id = event.target.getAttribute("data-group"), f = legacyPickerSelection(prefix);
     if (!id) return;
     f.groups = f.groups.filter(function (value) { return value !== id; });
     if (event.target.checked) f.groups.push(id);
-    document.getElementById("legacy-all-groups").checked = !f.groups.length;
-    updateLegacyGroupSummary(); updateLegacySystemGroups(); renderLegacyChoices(); applyLegacyFilters();
+    el("all-groups").checked = !f.groups.length;
+    updateLegacyGroupSummary(prefix); updateLegacySystemGroups(prefix); renderLegacyChoices(prefix); onChange();
   });
-  document.getElementById("legacy-group-options").addEventListener("click", function (event) {
-    if (event.target.id !== "legacy-system-toggle") return;
-    legacyFilters().showSystemGroups = !legacyFilters().showSystemGroups;
-    updateLegacySystemGroups();
+  el("group-options").addEventListener("click", function (event) {
+    if (event.target.id !== prefix + "-system-toggle") return;
+    var f = legacyPickerSelection(prefix);
+    f.showSystemGroups = !f.showSystemGroups;
+    updateLegacySystemGroups(prefix);
   });
-  document.getElementById("legacy-entity-options").addEventListener("change", function (event) {
+  el("entity-options").addEventListener("change", function (event) {
     var id = event.target.getAttribute("data-entity");
     if (!id) return;
-    setLegacySelected(id, event.target.checked); updateLegacySelection(); applyLegacyFilters();
+    setLegacySelected(id, event.target.checked, prefix); updateLegacySelection(prefix); onChange();
   });
-  document.getElementById("legacy-select-all").addEventListener("change", function () {
+  el("select-all").addEventListener("change", function () {
     var checked = this.checked;
-    legacyVisibleEntities().forEach(function (entity) { setLegacySelected(entity.id, checked); });
-    renderLegacyChoices(); applyLegacyFilters();
+    legacyVisibleEntities(prefix).forEach(function (entity) { setLegacySelected(entity.id, checked, prefix); });
+    renderLegacyChoices(prefix); onChange();
   });
-  document.getElementById("legacy-group-search").addEventListener("input", renderLegacyGroups);
-  document.getElementById("legacy-entity-search").addEventListener("input", renderLegacyChoices);
-  document.getElementById("legacy-filter-retry").addEventListener("click", function () { loadLegacyCatalog(function () {}); });
-  ["legacy-group-picker", "legacy-entity-picker"].forEach(function (id) {
-    document.getElementById(id).addEventListener("keydown", function (event) {
+  el("group-search").addEventListener("input", function () { renderLegacyGroups(prefix); });
+  el("entity-search").addEventListener("input", function () { renderLegacyChoices(prefix); });
+  el("filter-retry").addEventListener("click", function () { loadLegacyCatalog(function () {}); });
+  ["group-picker", "entity-picker"].forEach(function (name) {
+    el(name).addEventListener("keydown", function (event) {
       if (event.key === "Escape") { this.open = false; this.querySelector("summary").focus(); }
     });
   });
   document.addEventListener("click", function (event) {
-    ["legacy-group-picker", "legacy-entity-picker"].forEach(function (id) {
-      var picker = document.getElementById(id);
+    ["group-picker", "entity-picker"].forEach(function (name) {
+      var picker = el(name);
       if (picker && !picker.contains(event.target)) picker.open = false;
     });
   });
-  if (!state.legacyFocusChecking) loadLegacyCatalog(function () {});
+}
+function renderLegacyCatalogState(prefix) {
+  var f = legacyFilters();
+  var message = f.loading ? "Loading filters..." : f.error ? "Filters unavailable. Retry to load filter choices." : "Filters ready.";
+  legacyPickerElement(prefix, "filter-status").textContent = message;
+  legacyPickerElement(prefix, "filter-retry").classList.toggle("hidden", !f.error);
+  if (f.ready) { renderLegacyGroups(prefix); renderLegacyChoices(prefix); }
+  else updateLegacyGroupSummary(prefix);
 }
 function loadLegacyCatalog(done, failure, refresh) {
   var f = legacyFilters();
@@ -173,18 +202,16 @@ function loadLegacyCatalog(done, failure, refresh) {
   f.waiters.push({ done: done, failure: failure });
   if (f.loading) return;
   f.loading = true; f.ready = false; f.error = false;
-  updateLegacyGroupSummary();
-  document.getElementById("legacy-filter-status").textContent = "Loading filters...";
-  document.getElementById("legacy-filter-retry").classList.add("hidden");
+  renderLegacyCatalogState();
+  if (state.legacyHeatmap) state.legacyHeatmap.syncFilters();
   var pending = 3, records = {}, settled = false;
   var timer = setTimeout(function () { fail(new Error("Filter lookup timed out.")); }, 20000);
   function current() { return state.legacyFilters === f && !settled; }
   function fail(err) {
     if (!current()) return;
     settled = true; clearTimeout(timer); f.loading = false; f.error = true;
-    updateLegacyGroupSummary();
-    document.getElementById("legacy-filter-status").textContent = "Filters unavailable. Retry before running the report.";
-    document.getElementById("legacy-filter-retry").classList.remove("hidden");
+    renderLegacyCatalogState();
+    if (state.legacyHeatmap) state.legacyHeatmap.syncFilters();
     var waiters = f.waiters.splice(0);
     waiters.forEach(function (waiter) { if (waiter.failure) waiter.failure(err); });
   }
@@ -201,8 +228,8 @@ function loadLegacyCatalog(done, failure, refresh) {
       f.users = records.User;
       f.groupMap = {};
       records.Group.forEach(function (group) { f.groupMap[group.id] = group; });
-      document.getElementById("legacy-filter-status").textContent = "Filters ready.";
-      renderLegacyGroups(); renderLegacyChoices();
+      renderLegacyCatalogState();
+      if (state.legacyHeatmap) state.legacyHeatmap.syncFilters();
       f.waiters.splice(0).forEach(function (waiter) { waiter.done(); });
     }, fail);
   });
@@ -254,23 +281,18 @@ function legacyGroupSections() {
   });
   return sections;
 }
-function legacyInGroups(entity, mode) {
-  var f = legacyFilters();
-  if (!f.groups.length) return true;
-  var allowed = legacyDescendants(f.groups);
-  return ((entity && entity[mode === "drivers" ? "driverGroups" : "groups"]) || []).some(function (ref) { return allowed[legacyRefId(ref)]; });
-}
-function legacyEntities() {
-  var f = legacyFilters(), entities = [], seen = {}, historical = {};
+function legacyEntities(prefix) {
+  var catalog = legacyFilters(), f = legacyPickerSelection(prefix), entities = [], seen = {}, historical = {};
   var assets = f.mode === "assets";
-  if (state.legacyFullByDevice) Object.keys(state.legacyFullByDevice).forEach(function (id) {
+  var allowed = f.groups.length ? legacyDescendants(f.groups) : null;
+  if (!assets && state.legacyFullByDevice) Object.keys(state.legacyFullByDevice).forEach(function (id) {
     state.legacyFullByDevice[id].trips.forEach(function (trip) { historical[reportDriverInfo(trip).key] = reportDriverInfo(trip); });
   });
-  var source = assets ? f.devices : f.users;
+  var source = assets ? catalog.devices : catalog.users;
   source.forEach(function (entity) {
     var id = assets ? entity.id : "id:" + entity.id;
     if (f.mode === "drivers" && !entity.isDriver && !(entity.driverGroups || []).length && !historical[id]) return;
-    if (!legacyInGroups(entity, f.mode)) return;
+    if (allowed && !(entity[assets ? "groups" : "driverGroups"] || []).some(function (ref) { return allowed[legacyRefId(ref)]; })) return;
     seen[id] = true;
     entities.push({ id: id, name: assets ? entity.name || entity.id : reportUserName(entity) || "Driver name unavailable (" + entity.id + ")" });
   });
@@ -289,69 +311,69 @@ function legacyEntities() {
   entities.forEach(function (entity) { if (counts[entity.name] > 1) entity.name += " (" + entity.id.replace(/^id:/, "") + ")"; });
   return assets ? entities : entities.sort(function (a, b) { return a.name.localeCompare(b.name) || a.id.localeCompare(b.id); });
 }
-function legacyVisibleEntities() {
-  var query = document.getElementById("legacy-entity-search").value.toLocaleLowerCase();
-  return legacyEntities().filter(function (entity) { return entity.name.toLocaleLowerCase().indexOf(query) !== -1; });
+function legacyVisibleEntities(prefix, entities) {
+  var query = legacyPickerElement(prefix, "entity-search").value.toLocaleLowerCase();
+  return (entities || legacyEntities(prefix)).filter(function (entity) { return entity.name.toLocaleLowerCase().indexOf(query) !== -1; });
 }
-function legacySelected(id) {
-  var f = legacyFilters(), selection = f[f.mode];
+function legacySelected(id, prefix) {
+  var f = legacyPickerSelection(prefix), selection = f[f.mode];
   return selection.all ? !selection.ids[id] : !!selection.ids[id];
 }
-function setLegacySelected(id, checked) {
-  var f = legacyFilters(), selection = f[f.mode];
+function setLegacySelected(id, checked, prefix) {
+  var f = legacyPickerSelection(prefix), selection = f[f.mode];
   if (checked !== selection.all) selection.ids[id] = true;
   else delete selection.ids[id];
 }
-function updateLegacyGroupSummary() {
-  var f = legacyFilters();
-  var summary = document.getElementById("legacy-group-summary");
-  summary.textContent = f.error ? "Groups unavailable" : f.loading ? "Loading groups..." : f.groups.length ? f.groups.length + " group(s)" : "All groups";
-  summary.classList.toggle("has-error", f.error);
+function updateLegacyGroupSummary(prefix) {
+  var catalog = legacyFilters(), f = legacyPickerSelection(prefix);
+  var summary = legacyPickerElement(prefix, "group-summary");
+  summary.textContent = catalog.error ? "Groups unavailable" : catalog.loading ? "Loading groups..." : f.groups.length ? f.groups.length + " group(s)" : "All groups";
+  summary.classList.toggle("has-error", catalog.error);
 }
-function updateLegacySystemGroups() {
-  var f = legacyFilters(), query = document.getElementById("legacy-group-search").value.toLocaleLowerCase();
+function updateLegacySystemGroups(prefix) {
+  var f = legacyPickerSelection(prefix), query = legacyPickerElement(prefix, "group-search").value.toLocaleLowerCase();
   var system = legacyGroupSections().system;
   var count = system.filter(function (group) { return group.name.toLocaleLowerCase().indexOf(query) !== -1; }).length;
   var selected = system.filter(function (group) { return f.groups.indexOf(group.id) !== -1; }).length;
-  var button = document.getElementById("legacy-system-toggle");
+  var button = legacyPickerElement(prefix, "system-toggle");
   button.setAttribute("aria-expanded", String(f.showSystemGroups));
   button.textContent = (f.showSystemGroups ? "Hide" : "Show") + " system groups (" + count + (query ? (count === 1 ? " match" : " matches") : "") + ")" + (selected ? " — " + selected + " selected" : "");
-  document.getElementById("legacy-system-options").classList.toggle("hidden", !f.showSystemGroups);
+  legacyPickerElement(prefix, "system-options").classList.toggle("hidden", !f.showSystemGroups);
 }
-function renderLegacyGroups() {
-  var f = legacyFilters(), query = document.getElementById("legacy-group-search").value.toLocaleLowerCase();
-  document.getElementById("legacy-all-groups").checked = !f.groups.length;
+function renderLegacyGroups(prefix = "legacy") {
+  var f = legacyPickerSelection(prefix), query = legacyPickerElement(prefix, "group-search").value.toLocaleLowerCase();
+  legacyPickerElement(prefix, "all-groups").checked = !f.groups.length;
   var sections = legacyGroupSections();
   function choices(groups) {
     return groups.filter(function (group) { return group.name.toLocaleLowerCase().indexOf(query) !== -1; }).map(function (group) {
       return "<label class='legacy-check'><input type='checkbox' data-group='" + esc(group.id) + "'" + (f.groups.indexOf(group.id) !== -1 ? " checked" : "") + "> " + esc(group.name) + "</label>";
     }).join("");
   }
-  document.getElementById("legacy-group-options").innerHTML = (choices(sections.custom) || "<p>No matching customer groups.</p>") +
-    "<button type='button' id='legacy-system-toggle' class='btn btn-secondary legacy-system-toggle' aria-controls='legacy-system-options' aria-expanded='" + f.showSystemGroups + "'>Show system groups</button>" +
-    "<div id='legacy-system-options' class='" + (f.showSystemGroups ? "" : "hidden") + "'>" + (choices(sections.system) || "<p>No matching system groups.</p>") + "</div>";
-  updateLegacySystemGroups();
-  updateLegacyGroupSummary();
+  legacyPickerElement(prefix, "group-options").innerHTML = (choices(sections.custom) || "<p>No matching customer groups.</p>") +
+    `<button type='button' id='${prefix}-system-toggle' class='btn btn-secondary legacy-system-toggle' aria-controls='${prefix}-system-options' aria-expanded='${f.showSystemGroups}'>Show system groups</button>` +
+    `<div id='${prefix}-system-options' class='${f.showSystemGroups ? "" : "hidden"}'>` + (choices(sections.system) || "<p>No matching system groups.</p>") + "</div>";
+  updateLegacySystemGroups(prefix);
+  updateLegacyGroupSummary(prefix);
 }
-function renderLegacyChoices() {
-  var f = legacyFilters();
-  document.getElementById("legacy-search-label").textContent = "Find " + f.mode;
-  document.getElementById("legacy-entity-search").setAttribute("aria-label", "Find " + f.mode);
-  document.getElementById("legacy-entity-options").innerHTML = legacyVisibleEntities().map(function (entity) {
-    return "<label class='legacy-check'><input type='checkbox' data-entity='" + esc(entity.id) + "'" + (legacySelected(entity.id) ? " checked" : "") + "> " + esc(entity.name) + "</label>";
+function renderLegacyChoices(prefix) {
+  var f = legacyPickerSelection(prefix), eligible = legacyEntities(prefix), visible = legacyVisibleEntities(prefix, eligible);
+  legacyPickerElement(prefix, "search-label").textContent = "Find " + f.mode;
+  legacyPickerElement(prefix, "entity-search").setAttribute("aria-label", "Find " + f.mode);
+  legacyPickerElement(prefix, "entity-options").innerHTML = visible.map(function (entity) {
+    return "<label class='legacy-check'><input type='checkbox' data-entity='" + esc(entity.id) + "'" + (legacySelected(entity.id, prefix) ? " checked" : "") + "> " + esc(entity.name) + "</label>";
   }).join("") || "<p>No matching " + f.mode + ".</p>";
-  updateLegacySelection();
+  updateLegacySelection(prefix, eligible, visible);
 }
-function updateLegacySelection() {
-  var f = legacyFilters(), eligible = legacyEntities(), visible = legacyVisibleEntities();
-  var count = eligible.filter(function (entity) { return legacySelected(entity.id); }).length;
-  var selectedVisible = visible.filter(function (entity) { return legacySelected(entity.id); }).length;
-  var all = document.getElementById("legacy-select-all");
+function updateLegacySelection(prefix, eligible = legacyEntities(prefix), visible = legacyVisibleEntities(prefix, eligible)) {
+  var f = legacyPickerSelection(prefix);
+  var count = eligible.filter(function (entity) { return legacySelected(entity.id, prefix); }).length;
+  var selectedVisible = visible.filter(function (entity) { return legacySelected(entity.id, prefix); }).length;
+  var all = legacyPickerElement(prefix, "select-all");
   all.checked = visible.length > 0 && selectedVisible === visible.length;
   all.indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
-  all.disabled = !f.ready || !visible.length;
-  document.getElementById("legacy-entity-summary").textContent = count === eligible.length && count ? "All " + f.mode + " (" + count + ")" : count + " " + f.mode + " selected";
-  document.getElementById("legacy-selection-count").textContent = count + " of " + eligible.length + " " + f.mode + " selected";
+  all.disabled = !legacyFilters().ready || !visible.length;
+  legacyPickerElement(prefix, "entity-summary").textContent = count === eligible.length && count ? "All " + f.mode + " (" + count + ")" : count + " " + f.mode + " selected";
+  legacyPickerElement(prefix, "selection-count").textContent = count + " of " + eligible.length + " " + f.mode + " selected";
 }
 function applyLegacyFilters() {
   if (!legacyIsActive() || state.legacyIdentityStale || state.legacyFocusChecking || state.legacyLoading || !state.legacyFullByDevice) return;

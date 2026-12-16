@@ -155,7 +155,6 @@ function loadApp(variant, data = fixture(), denyDrivers = false) {
     vm.runInContext(fs.readFileSync(path.join(root, "legacy-trip-report/src/filters.js"), "utf8"), context, { filename: "legacy-trip-report/src/filters.js" });
   }
   if (variant.heatmap) {
-    const asset = element("heatmap-asset"); asset.options = asset.children; asset.appendChild({ value: "" });
     element("heatmap-details").showModal = function () { this.open = true; };
     element("heatmap-details").close = function () { this.open = false; };
     element("heatmap-replay").removeAttribute = function (name) { delete this[name]; };
@@ -1913,7 +1912,7 @@ test("standalone Heatmap: independent panes, viewer units, and account changes",
   get("report-output").innerHTML = "Daily snapshot";
   get("legacy-heatmap-tab").listeners.click();
   get("heatmap-day").value = "2026-10-12";
-  get("heatmap-asset").value = "bVan";
+  get("heatmap-group-options").listeners.change({ target: { checked: true, getAttribute: () => "gParent" } });
   const run = () => get("heatmap-filters").listeners.submit({ preventDefault() {} });
   await run();
   const output = get("heatmap-output");
@@ -1928,7 +1927,8 @@ test("standalone Heatmap: independent panes, viewer units, and account changes",
   assert.equal(get("report-output").innerHTML, "Daily snapshot");
   get("legacy-heatmap-tab").listeners.click();
   assert.equal(output.innerHTML, result);
-  assert.equal(get("heatmap-asset").value, "bVan");
+  assert.equal(get("heatmap-group-summary").textContent, "1 group(s)");
+  assert.equal(get("legacy-group-summary").textContent, "All groups");
   assert.equal(app.calls.length, calls);
   output.listeners.click({ target: { closest: () => ({ dataset: { row: "0", segment: "0" } }) } });
   assert.match(get("heatmap-detail-body").innerHTML, /10\.00 km/);
@@ -1947,7 +1947,8 @@ test("standalone Heatmap: independent panes, viewer units, and account changes",
   await inFlight;
   assert.equal(ignitionCalls, beforeStale, "a stale trip response cannot start more requests");
   assert.equal(output.innerHTML, "");
-  assert.equal(get("heatmap-asset").options.length, 1);
+  assert.equal(get("heatmap-entity-options").innerHTML, "");
+  assert.equal(get("heatmap-group-options").innerHTML, "");
   assert.match(get("heatmap-access").textContent, /Database or account changed/);
 });
 
@@ -1964,6 +1965,7 @@ test("standalone Heatmap: fits a shared time scale to the displayed activity", a
   };
   api.multiCall = (requests, done) => done(requests.map(() => []));
   app.context.setupLegacyHeatmap();
+  app.hooks.setupLegacyFilters();
   get("legacy-heatmap-tab").listeners.click();
   const output = get("heatmap-output");
   const hourLabels = () => {
@@ -1972,7 +1974,7 @@ test("standalone Heatmap: fits a shared time scale to the displayed activity", a
   };
   const run = async (day, asset = "") => {
     get("heatmap-day").value = day;
-    get("heatmap-asset").value = asset;
+    app.hooks.setLegacySelected("bOther", !asset, "heatmap");
     await get("heatmap-filters").listeners.submit({ preventDefault() {} });
   };
   const trip = (id, start, stop, stopDuration = "00:00:00") => ({
@@ -2014,6 +2016,73 @@ test("standalone Heatmap: fits a shared time scale to the displayed activity", a
   await run("2026-10-12");
   assert.equal(output.innerHTML, "");
   assert.match(get("heatmap-status").textContent, /No trip activity found/);
+});
+
+test("standalone Heatmap: group membership and searchable multi-selection scope trip requests", async () => {
+  const data = fixture();
+  data.devices.push({ id: "bNorthVan", name: "North Van", groups: [{ id: "gChild" }] },
+    { id: "bNorthTruck", name: "North Truck", groups: [{ id: "gChild" }] });
+  data.trips.push({ ...data.trips[0], device: { id: "bNorthVan" } }, { ...data.trips[0], device: { id: "bNorthTruck" } });
+  const app = loadApp({ ...variants[0], heatmap: true }, data);
+  const get = app.context.document.getElementById;
+  const api = app.hooks.state.api;
+  const tripIds = [];
+  api.multiCall = (requests, done) => done(requests.map(([, params]) => {
+    if (params.typeName !== "Trip") return [];
+    const id = params.search.deviceSearch.id;
+    tripIds.push(id);
+    return data.trips.filter(trip => trip.device.id === id);
+  }));
+  app.hooks.state.legacyHeatmap = app.context.setupLegacyHeatmap();
+  app.hooks.setupLegacyFilters();
+  get("legacy-heatmap-tab").listeners.click();
+  get("heatmap-group-search").value = "north";
+  get("heatmap-group-search").listeners.input();
+  assert.match(get("heatmap-group-options").innerHTML, /gParent/);
+  assert.doesNotMatch(get("heatmap-group-options").innerHTML, /gOther/);
+  get("heatmap-group-options").listeners.change({ target: { checked: true, getAttribute: () => "gParent" } });
+  assert.doesNotMatch(get("heatmap-entity-options").innerHTML, /Vehicle Two/);
+  const search = get("heatmap-entity-search");
+  search.value = "truck";
+  search.listeners.input();
+  assert.match(get("heatmap-entity-options").innerHTML, /North Truck/);
+  assert.doesNotMatch(get("heatmap-entity-options").innerHTML, /North Van/);
+  const selectAll = get("heatmap-select-all");
+  selectAll.checked = false;
+  selectAll.listeners.change();
+  const run = () => get("heatmap-filters").listeners.submit({ preventDefault() {} });
+  get("heatmap-day").value = "2026-10-12";
+  await run();
+  const result = get("heatmap-output").innerHTML;
+  assert.deepEqual(tripIds.slice().sort(), ["bNorthVan", "bVan"]);
+  assert.match(result, /Vehicle One/);
+  assert.match(result, /North Van/);
+  assert.doesNotMatch(result, /North Truck|Vehicle Two/);
+  assert.equal(app.hooks.legacySelected("bNorthTruck"), true);
+
+  const baseCall = api.call;
+  api.call = (method, params, success, failure) => params.typeName === "Group" ? failure(new Error("Group lookup unavailable")) :
+    baseCall(method, params, success, failure);
+  app.hooks.loadLegacyCatalog(() => assert.fail("Group lookup unexpectedly succeeded"), () => {}, true);
+  assert(!get("heatmap-filter-retry").classList.contains("hidden"));
+  await run();
+  assert.equal(tripIds.length, 2);
+  assert(!app.calls.some(call => call.params.typeName === "Trip"));
+  assert.match(get("heatmap-status").textContent, /Couldn’t verify the selected assets/);
+  api.call = baseCall;
+  get("heatmap-filter-retry").listeners.click();
+  assert.equal(get("heatmap-group-summary").textContent, "1 group(s)");
+  assert.equal(get("heatmap-entity-summary").textContent, "2 assets selected");
+
+  search.value = "";
+  search.listeners.input();
+  selectAll.checked = false;
+  selectAll.listeners.change();
+  assert.match(get("heatmap-status").textContent, /Click Run to update/);
+  await run();
+  assert.equal(tripIds.length, 2);
+  assert.equal(get("heatmap-output").innerHTML, "");
+  assert.match(get("heatmap-status").textContent, /No assets selected/);
 });
 
 test("release manifests, badges and local asset cache versions agree", () => {

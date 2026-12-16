@@ -71,7 +71,13 @@ uses driver home `driverGroups` (not `companyGroups`, `reportGroups` or security
 groups). Unknown drivers have no group membership, so appear only under All
 groups. Driver trips can span multiple assets, independent of asset group.
 
-## Current version: v1.7.2
+## Current version: v1.8.0
+
+Heatmap uses the same searchable asset and group pickers as Daily Report, with
+independent selections. Groups include subgroups. Click **Run** to apply the
+Heatmap's current day and asset filters.
+
+### v1.7.2
 
 The Heatmap labels every hour in the visible range and uses lighter marks at
 each half hour. The results table can scroll on narrow screens to keep the

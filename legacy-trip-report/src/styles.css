@@ -1414,7 +1414,12 @@ body.edit-mode-active {
   min-width: max(310px, calc(var(--heatmap-label-spaces) * 2.5rem + 2 * var(--heatmap-axis-padding)));
   padding-inline: var(--heatmap-axis-padding);
 }
-#heatmap-asset { max-width: 100%; }
+.heatmap-pickers { border: 0; min-width: 0; max-width: 100%; }
+@media (max-width: 640px) {
+  #heatmap-filters { position: relative; }
+  .heatmap-pickers .legacy-picker { position: static; }
+  .heatmap-pickers .legacy-picker-panel { top: 100%; width: min(320px, 100%); }
+}
 .heatmap-table .heatmap-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .heatmap-axis, .heatmap-track { position: relative; }
 .heatmap-axis {
